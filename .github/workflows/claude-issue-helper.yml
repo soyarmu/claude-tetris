@@ -1,0 +1,199 @@
+name: Claude Issue Helper
+
+on:
+  issue_comment:
+    types: [created]
+
+jobs:
+  handle:
+    if: contains(github.event.comment.body, '@claude')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get issue context
+        id: issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_URL: ${{ github.event.issue.url }}
+          COMMENT_URL: ${{ github.event.comment.url }}
+        run: |
+          # Fetch issue details
+          curl -s -H "Authorization: token $GH_TOKEN" \
+            "$ISSUE_URL" > issue.json
+
+          echo "TITLE=$(jq -r '.title' issue.json)" >> $GITHUB_ENV
+          echo "BODY=$(jq -r '.body' issue.json)" >> $GITHUB_ENV
+          echo "NUMBER=$(jq -r '.number' issue.json)" >> $GITHUB_ENV
+
+          # Fetch all comments
+          curl -s -H "Authorization: token $GH_TOKEN" \
+            "$ISSUE_URL/comments" > comments.json
+          echo "COMMENTS=$(jq -c '[.[] | {author: .user.login, body: .body}]' comments.json)" >> $GITHUB_ENV
+
+      - name: Build prompt for LLM
+        id: prompt
+        run: |
+          cat << PROMPT > prompt.txt
+          Eres un asistente de desarrollo. Tu tarea es resolver el siguiente issue de GitHub
+          analizando el problema y generando el código necesario.
+
+          Contexto del repositorio: Vanilla JS Tetris
+          - game.js: lógica del juego (~305 lines)
+          - game-logic.js: funciones puras extraídas para testing
+          - index.html: HTML del juego
+          - style.css: estilos
+          - test.mjs: suite de tests (37 tests con node:test)
+
+          ISSUE #$NUMBER: $TITLE
+          ---
+          $BODY
+
+          COMENTARIOS DEL ISSUE:
+          $COMMENTS
+
+          ---
+          IMPORTANTE:
+          1. Analiza el problema y determina qué archivos modificar
+          2. Genera el código necesario en formato diff
+          3. Asegúrate de que los tests existentes sigan pasando
+          4. Si es relevante, agrega nuevos tests en test.mjs
+
+          Responde en formato JSON con esta estructura:
+          {
+            "analysis": "explicación del problema",
+            "changes": [
+              {
+                "file": "ruta/al/archivo",
+                "content": "código completo del archivo modificado"
+              }
+            ],
+            "tests_pass": true/false,
+            "summary": "resumen del cambio"
+          }
+          PROMPT
+
+      - name: Call NVIDIA NIM API
+        id: llm
+        env:
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+        run: |
+          PROMPT=$(cat prompt.txt | jq -Rs .)
+
+          RESPONSE=$(curl -s -w "\n%{http_code}" https://integrate.api.nvidia.com/v1/chat/completions \
+            -H "Authorization: Bearer $NVIDIA_API_KEY" \
+            -H "Content-Type: application/json" \
+            -d "{
+              \"model\": \"nvidia/llama-3.1-nemotron-70b-instruct\",
+              \"messages\": [{\"role\": \"user\", \"content\": $PROMPT}],
+              \"temperature\": 0.1,
+              \"max_tokens\": 16000
+            }")
+
+          HTTP_CODE=$(echo "$RESPONSE" | tail -n1)
+          BODY=$(echo "$RESPONSE" | sed '$d')
+
+          if [ "$HTTP_CODE" -ne 200 ]; then
+            echo "API error ($HTTP_CODE): $BODY"
+            exit 1
+          fi
+
+          echo "$BODY" | jq -r '.choices[0].message.content' > llm_response.json
+
+      - name: Create branch and apply changes
+        id: apply
+        run: |
+          ISSUE_NUMBER=${{ env.NUMBER }}
+          BRANCH="claude/issue-$ISSUE_NUMBER"
+          git config user.name "Claude Helper Bot"
+          git config user.email "bot@claude-helper"
+
+          # Parse LLM response and apply changes
+          CHANGES=$(jq -c '.changes[]' llm_response.json)
+          ISSUE_NUMBER=$ISSUE_NUMBER \
+          BRANCH_NAME=$BRANCH \
+          node -e '
+            const fs = require("fs");
+            const changes = JSON.parse(fs.readFileSync("/dev/stdin", "utf8"));
+            const branch = process.env.BRANCH_NAME;
+            const issueNum = process.env.ISSUE_NUMBER;
+
+            // Read llm_response.json and parse changes
+            const response = JSON.parse(fs.readFileSync("llm_response.json", "utf8"));
+            const changesArr = response.changes;
+
+            // Write each file
+            for (const change of changesArr) {
+              fs.writeFileSync(change.file, change.content, "utf8");
+              console.log(`Written: ${change.file}`);
+            }
+          '
+
+          git checkout -b "$BRANCH"
+          git add -A
+          git commit -m "Fix issue #$ISSUE_NUMBER
+
+        Co-authored-by: Claude Helper Bot <bot@claude-helper>"
+          git push origin "$BRANCH"
+
+          echo "BRANCH=$BRANCH" >> $GITHUB_ENV
+
+      - name: Run tests
+        id: tests
+        run: |
+          if node --test test.mjs 2>&1; then
+            echo "TESTS_PASS=true" >> $GITHUB_ENV
+          else
+            echo "TESTS_PASS=false" >> $GITHUB_ENV
+          fi
+
+      - name: Create Pull Request
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ISSUE_NUMBER=${{ env.NUMBER }}
+          BRANCH=${{ env.BRANCH }}
+          SUMMARY=$(jq -r '.summary // "No summary provided"' llm_response.json)
+          ANALYSIS=$(jq -r '.analysis // "No analysis provided"' llm_response.json)
+          TESTS_STATUS=${{ env.TESTS_PASS }}
+
+          TESTS_BADGE=""
+          if [ "$TESTS_STATUS" = "true" ]; then
+            TESTS_BADGE="✅ Tests pasan"
+          else
+            TESTS_BADGE="❌ Tests fallan"
+          fi
+
+          gh pr create \
+            --base main \
+            --head "$BRANCH" \
+            --title "fix: Resolver issue #$ISSUE_NUMBER" \
+            --body "## Resolución automática del issue #$ISSUE_NUMBER
+
+          ### Análisis
+          $ANALYSIS
+
+          ### Resumen
+          $SUMMARY
+
+          ---
+          Tests: $TESTS_BADGE
+
+          _Generado automáticamente por @claude_"
+
+      - name: Comment on issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ISSUE_NUMBER=${{ env.NUMBER }}
+          PR_URL=$(gh pr view ${{ env.BRANCH }} --json url -q '.url' 2>/dev/null || echo "ERROR")
+
+          gh issue comment "$ISSUE_NUMBER" \
+            --body "## 🤖 @claude ha procesado este issue
+
+          He analizado el problema y creado un PR con la solución propuesta.
+
+          🔗 Pull Request: $PR_URL
+
+          _Si el PR no resuelve el issue, puedes cerrarlo y crear uno nuevo con más detalle._"
