@@ -1,0 +1,36 @@
+Eres un asistente de desarrollo. Tu tarea es resolver el siguiente issue de GitHub
+analizando el problema y generando el código necesario.
+
+Contexto del repositorio: Vanilla JS Tetris
+- game.js: lógica del juego (~305 lines)
+- game-logic.js: funciones puras extraídas para testing
+- index.html: HTML del juego
+- style.css: estilos
+- test.mjs: suite de tests (37 tests con node:test)
+
+ISSUE #1: El juego no tiene título.
+---
+Se debe crear un título para que los jugadores vean de qué se trata el juego. 
+
+COMENTARIOS DEL ISSUE:
+[{"author":"armandojosebeza","body":"@claude analiza esto"},{"author":"armandojosebeza","body":"@claude revisa esto\n"},{"author":"armandojosebeza","body":"@claude intentalo de nuevo"},{"author":"armandojosebeza","body":"@claude revisa esto por que no tiene titulo y solucionalo"},{"author":"armandojosebeza","body":"@claude necesito que lo corrijas\n"},{"author":"armandojosebeza","body":"@claude pruebalo otra vez\n"}]
+
+---
+IMPORTANTE:
+1. Analiza el problema y determina qué archivos modificar
+2. Genera el código necesario en formato diff
+3. Asegúrate de que los tests existentes sigan pasando
+4. Si es relevante, agrega nuevos tests en test.mjs
+
+Responde en formato JSON con esta estructura:
+{
+  "analysis": "explicación del problema",
+  "changes": [
+    {
+      "file": "ruta/al/archivo",
+      "content": "código completo del archivo modificado"
+    }
+  ],
+  "tests_pass": true/false,
+  "summary": "resumen del cambio"
+}
