@@ -1,12 +1,21 @@
 name: Claude Issue Helper
 
 on:
+  issues:
+    types: [opened]
   issue_comment:
     types: [created]
 
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
 jobs:
   handle:
-    if: contains(github.event.comment.body, '@claude')
+    if: |
+      (github.event_name == 'issues' && contains(github.event.issue.body, '@claude')) ||
+      (github.event_name == 'issue_comment' && contains(github.event.comment.body, '@claude'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -16,17 +25,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           ISSUE_URL: ${{ github.event.issue.url }}
-          COMMENT_URL: ${{ github.event.comment.url }}
         run: |
-          # Fetch issue details
           curl -s -H "Authorization: token $GH_TOKEN" \
             "$ISSUE_URL" > issue.json
 
           echo "TITLE=$(jq -r '.title' issue.json)" >> $GITHUB_ENV
-          echo "BODY=$(jq -r '.body' issue.json)" >> $GITHUB_ENV
+          echo "BODY=$(jq -r '.body // ""' issue.json)" >> $GITHUB_ENV
           echo "NUMBER=$(jq -r '.number' issue.json)" >> $GITHUB_ENV
 
-          # Fetch all comments
           curl -s -H "Authorization: token $GH_TOKEN" \
             "$ISSUE_URL/comments" > comments.json
           echo "COMMENTS=$(jq -c '[.[] | {author: .user.login, body: .body}]' comments.json)" >> $GITHUB_ENV
@@ -108,24 +114,15 @@ jobs:
           git config user.name "Claude Helper Bot"
           git config user.email "bot@claude-helper"
 
-          # Parse LLM response and apply changes
           CHANGES=$(jq -c '.changes[]' llm_response.json)
-          ISSUE_NUMBER=$ISSUE_NUMBER \
           BRANCH_NAME=$BRANCH \
           node -e '
             const fs = require("fs");
-            const changes = JSON.parse(fs.readFileSync("/dev/stdin", "utf8"));
-            const branch = process.env.BRANCH_NAME;
-            const issueNum = process.env.ISSUE_NUMBER;
-
-            // Read llm_response.json and parse changes
             const response = JSON.parse(fs.readFileSync("llm_response.json", "utf8"));
-            const changesArr = response.changes;
-
-            // Write each file
+            const changesArr = response.changes || [];
             for (const change of changesArr) {
               fs.writeFileSync(change.file, change.content, "utf8");
-              console.log(`Written: ${change.file}`);
+              console.log("Written: " + change.file);
             }
           '
 
@@ -133,7 +130,7 @@ jobs:
           git add -A
           git commit -m "Fix issue #$ISSUE_NUMBER
 
-        Co-authored-by: Claude Helper Bot <bot@claude-helper>"
+          Co-authored-by: Claude Helper Bot <bot@claude-helper>"
           git push origin "$BRANCH"
 
           echo "BRANCH=$BRANCH" >> $GITHUB_ENV
@@ -158,11 +155,9 @@ jobs:
           ANALYSIS=$(jq -r '.analysis // "No analysis provided"' llm_response.json)
           TESTS_STATUS=${{ env.TESTS_PASS }}
 
-          TESTS_BADGE=""
+          TESTS_BADGE="❌ Tests fallan"
           if [ "$TESTS_STATUS" = "true" ]; then
             TESTS_BADGE="✅ Tests pasan"
-          else
-            TESTS_BADGE="❌ Tests fallan"
           fi
 
           gh pr create \
@@ -187,7 +182,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           ISSUE_NUMBER=${{ env.NUMBER }}
-          PR_URL=$(gh pr view ${{ env.BRANCH }} --json url -q '.url' 2>/dev/null || echo "ERROR")
+          PR_URL=$(gh pr view "${{ env.BRANCH }}" --json url -q '.url' 2>/dev/null || echo "ERROR")
 
           gh issue comment "$ISSUE_NUMBER" \
             --body "## 🤖 @claude ha procesado este issue
