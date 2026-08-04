@@ -86,25 +86,35 @@ jobs:
         run: |
           PROMPT=$(cat prompt.txt | jq -Rs .)
 
-          RESPONSE=$(curl -s -w "\n%{http_code}" https://integrate.api.nvidia.com/v1/chat/completions \
-            -H "Authorization: Bearer $NVIDIA_API_KEY" \
-            -H "Content-Type: application/json" \
-            -d "{
-              \"model\": \"deepseek-ai/deepseek-v4-flash\",
-              \"messages\": [{\"role\": \"user\", \"content\": $PROMPT}],
-              \"temperature\": 0.1,
-              \"max_tokens\": 16000
-            }")
+          MODELS='["deepseek-ai/deepseek-v4-flash","deepseek-ai/deepseek-v4-pro","01-ai/yi-large"]'
 
-          HTTP_CODE=$(echo "$RESPONSE" | tail -n1)
-          BODY=$(echo "$RESPONSE" | sed '$d')
+          for MODEL in $(echo "$MODELS" | jq -r '.[]'); do
+            echo "Trying $MODEL..."
 
-          if [ "$HTTP_CODE" -ne 200 ]; then
-            echo "API error ($HTTP_CODE): $BODY"
-            exit 1
-          fi
+            RESPONSE=$(curl -s -w "\n%{http_code}" https://integrate.api.nvidia.com/v1/chat/completions \
+              -H "Authorization: Bearer $NVIDIA_API_KEY" \
+              -H "Content-Type: application/json" \
+              -d "{
+                \"model\": \"$MODEL\",
+                \"messages\": [{\"role\": \"user\", \"content\": $PROMPT}],
+                \"temperature\": 0.1,
+                \"max_tokens\": 16000
+              }")
 
-          echo "$BODY" | jq -r '.choices[0].message.content' > llm_response.json
+            HTTP_CODE=$(echo "$RESPONSE" | tail -n1)
+            BODY=$(echo "$RESPONSE" | sed '$d')
+
+            if [ "$HTTP_CODE" -eq 200 ]; then
+              echo "$BODY" | jq -r '.choices[0].message.content' > llm_response.json
+              echo "Success with $MODEL"
+              exit 0
+            fi
+
+            echo "   -> $HTTP_CODE: $(echo "$BODY" | head -c 200)"
+          done
+
+          echo "All models failed"
+          exit 1
 
       - name: Create branch and apply changes
         id: apply
