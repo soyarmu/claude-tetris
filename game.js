@@ -28,6 +28,9 @@ const PIECES = [
 
 const LINE_SCORES = [0, 100, 300, 500, 800];
 
+const MAX_HIGH_SCORES = 5;
+let highScores = [];
+
 const canvas = document.getElementById('board');
 const ctx = canvas.getContext('2d');
 const nextCanvas = document.getElementById('next-canvas');
@@ -156,6 +159,47 @@ function updateHUD() {
   levelEl.textContent = level;
 }
 
+// High scores functions
+function loadHighScores() {
+  const saved = localStorage.getItem('tetrisHighScores');
+  if (saved) {
+    highScores = JSON.parse(saved);
+  } else {
+    highScores = [];
+  }
+}
+
+function saveHighScores() {
+  localStorage.setItem('tetrisHighScores', JSON.stringify(highScores));
+}
+
+function updateHighScores(score) {
+  highScores.push(score);
+  highScores.sort((a, b) => b - a);
+  if (highScores.length > MAX_HIGH_SCORES) {
+    highScores.length = MAX_HIGH_SCORES;
+  }
+  saveHighScores();
+}
+
+function displayHighScores() {
+  const listEl = document.getElementById('highscores-list');
+  listEl.innerHTML = '';
+  highScores.forEach((score, index) => {
+    const el = document.createElement('div');
+    el.textContent = `${index + 1}. ${score.toLocaleString()}`;
+    listEl.appendChild(el);
+  });
+}
+
+function clearOverlayHighScores() {
+  const overlayBox = document.querySelector('#overlay .overlay-box');
+  const existingList = overlayBox.querySelector('#hs-list');
+  const existingTitle = overlayBox.querySelector('#hs-title');
+  if (existingList) existingList.remove();
+  if (existingTitle) existingTitle.remove();
+}
+
 function drawBlock(context, x, y, colorIndex, size, alpha) {
   if (!colorIndex) return;
   const color = COLORS[colorIndex];
@@ -221,8 +265,33 @@ function drawNext() {
 function endGame() {
   gameOver = true;
   cancelAnimationFrame(animId);
+  updateHighScores(score);
   overlayTitle.textContent = 'GAME OVER';
   overlayScore.textContent = `Puntuación: ${score.toLocaleString()}`;
+
+  // Show high scores list in the overlay
+  const overlayBox = document.querySelector('#overlay .overlay-box');
+  // Remove any existing high scores list (from previous game over)
+  const existingList = overlayBox.querySelector('#hs-list');
+  const existingTitle = overlayBox.querySelector('#hs-title');
+  if (existingList) existingList.remove();
+  if (existingTitle) existingTitle.remove();
+
+  const hsTitle = document.createElement('p');
+  hsTitle.textContent = 'HIGH SCORES';
+  hsTitle.style.fontSize = '20px';
+  hsTitle.style.margin = '10px 0 5px';
+  hsTitle.id = 'hs-title';
+  overlayBox.appendChild(hsTitle);
+  const hsList = document.createElement('div');
+  hsList.id = 'hs-list';
+  highScores.forEach((score, index) => {
+    const el = document.createElement('div');
+    el.textContent = `${index + 1}. ${score.toLocaleString()}`;
+    hsList.appendChild(el);
+  });
+  overlayBox.appendChild(hsList);
+
   overlay.classList.remove('hidden');
 }
 
@@ -232,8 +301,10 @@ function togglePause() {
   if (!paused) {
     lastTime = performance.now();
     loop(lastTime);
+    overlay.classList.add('hidden');
   } else {
     cancelAnimationFrame(animId);
+    clearOverlayHighScores();
     overlayTitle.textContent = 'PAUSA';
     overlayScore.textContent = '';
     overlay.classList.remove('hidden');
@@ -269,6 +340,7 @@ function init() {
   next = randomPiece();
   spawn();
   updateHUD();
+  loadHighScores();
   overlay.classList.add('hidden');
   cancelAnimationFrame(animId);
   animId = requestAnimationFrame(loop);
@@ -300,5 +372,19 @@ document.addEventListener('keydown', e => {
 });
 
 restartBtn.addEventListener('click', init);
+
+// High scores button events
+const recordsBtn = document.getElementById('records-btn');
+const closeRecordsBtn = document.getElementById('close-records-btn');
+const highscoresOverlay = document.getElementById('highscores-overlay');
+
+recordsBtn.addEventListener('click', () => {
+  displayHighScores();
+  highscoresOverlay.classList.remove('hidden');
+});
+
+closeRecordsBtn.addEventListener('click', () => {
+  highscoresOverlay.classList.add('hidden');
+});
 
 init();
