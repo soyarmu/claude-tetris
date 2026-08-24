@@ -41,6 +41,18 @@ const overlayScore = document.getElementById('overlay-score');
 const restartBtn = document.getElementById('restart-btn');
 
 let board, current, next, score, lines, level, paused, gameOver, lastTime, dropAccum, dropInterval, animId;
+let startLevel = 1;
+let currentMenu = 'main'; // 'main', 'controls', 'level'
+const resumeBtn = document.getElementById('resume-btn');
+const controlsBtn = document.getElementById('controls-btn');
+const levelBtn = document.getElementById('level-btn');
+const skinBtn = document.getElementById('skin-btn');
+const backToMenuBtn = document.getElementById('back-to-menu-btn');
+const backToMenuLevelBtn = document.getElementById('back-to-menu-level-btn');
+const pauseMenu = document.getElementById('pause-menu');
+const controlsOverlay = document.getElementById('controls-overlay');
+const levelSelector = document.getElementById('level-selector');
+const levelOptions = document.getElementById('level-options');
 
 function createBoard() {
   return Array.from({ length: ROWS }, () => new Array(COLS).fill(0));
@@ -230,15 +242,154 @@ function togglePause() {
   if (gameOver) return;
   paused = !paused;
   if (!paused) {
+    // Resume game
     lastTime = performance.now();
     loop(lastTime);
+    hideAllMenus();
+    overlay.classList.add('hidden');
   } else {
+    // Pause game
     cancelAnimationFrame(animId);
-    overlayTitle.textContent = 'PAUSA';
-    overlayScore.textContent = '';
+    showMainMenu();
     overlay.classList.remove('hidden');
   }
 }
+
+function hideAllMenus() {
+  pauseMenu.classList.add('hidden');
+  controlsOverlay.classList.add('hidden');
+  levelSelector.classList.add('hidden');
+}
+
+function showMainMenu() {
+  hideAllMenus();
+  pauseMenu.classList.remove('hidden');
+  overlayTitle.textContent = 'PAUSA';
+  currentMenu = 'main';
+  // Reset menu selection
+  const menuButtons = pauseMenu.querySelectorAll('.menu-btn');
+  menuButtons.forEach(btn => btn.classList.remove('selected'));
+  if (menuButtons.length > 0) {
+    menuButtons[0].classList.add('selected'); // Select first button by default
+  }
+}
+
+function showControls() {
+  hideAllMenus();
+  controlsOverlay.classList.remove('hidden');
+  overlayTitle.textContent = 'CONTROLES';
+  currentMenu = 'controls';
+}
+
+function showLevelSelector() {
+  hideAllMenus();
+  levelSelector.classList.remove('hidden');
+  overlayTitle.textContent = 'NIVEL INICIAL';
+  currentMenu = 'level';
+  // Highlight the currently selected startLevel
+  const levelButtons = levelSelector.querySelectorAll('.level-btn');
+  levelButtons.forEach(btn => {
+    btn.classList.remove('selected');
+    if (parseInt(btn.dataset.level) === startLevel) {
+      btn.classList.add('selected');
+    }
+  });
+}
+
+// Menu event listeners
+resumeBtn.addEventListener('click', () => {
+  togglePause(); // This will resume because paused is true
+});
+
+controlsBtn.addEventListener('click', showControls);
+levelBtn.addEventListener('click', showLevelSelector);
+skinBtn.addEventListener('click', () => {
+  // Placeholder for skin selector - for now, just show an alert
+  alert('Selector de piel no implementado aún');
+});
+backToMenuBtn.addEventListener('click', showMainMenu);
+backToMenuLevelBtn.addEventListener('click', showMainMenu);
+
+// Level selector buttons
+levelOptions.addEventListener('click', e => {
+  if (e.target.classList.contains('level-btn')) {
+    // Update startLevel
+    startLevel = parseInt(e.target.dataset.level);
+    // Update highlight
+    const buttons = levelOptions.querySelectorAll('.level-btn');
+    buttons.forEach(btn => btn.classList.remove('selected'));
+    e.target.classList.add('selected');
+  }
+});
+
+// Restart button in menu (same as the game over restart button)
+document.getElementById('restart-btn').addEventListener('click', () => {
+  // Use the startLevel when restarting
+  init();
+});
+
+// Handle keyboard navigation for menus
+function handleMenuKeydown(e) {
+  if (gameOver) return; // Don't navigate menus when game over
+  if (!paused) return; // Only when paused
+
+  let currentIndex = -1;
+  let items = [];
+  if (currentMenu === 'main') {
+    items = Array.from(pauseMenu.querySelectorAll('.menu-btn'));
+  } else if (currentMenu === 'controls') {
+    // Controls overlay doesn't have focusable items besides the back button, but we can handle it
+    items = Array.from(controlsOverlay.querySelectorAll('button'));
+  } else if (currentMenu === 'level') {
+    items = Array.from(levelSelector.querySelectorAll('.level-btn'));
+  }
+
+  if (items.length === 0) return;
+
+  // Find current selected index
+  items.forEach((item, index) => {
+    if (item.classList.contains('selected')) {
+      currentIndex = index;
+    }
+  });
+
+  switch (e.code) {
+    case 'ArrowUp':
+      e.preventDefault();
+      if (currentIndex > 0) {
+        items[currentIndex].classList.remove('selected');
+        items[currentIndex - 1].classList.add('selected');
+      }
+      break;
+    case 'ArrowDown':
+      e.preventDefault();
+      if (currentIndex < items.length - 1) {
+        items[currentIndex].classList.remove('selected');
+        items[currentIndex + 1].classList.add('selected');
+      }
+      break;
+    case 'Enter':
+    case 'Space':
+      e.preventDefault();
+      if (currentIndex >= 0) {
+        items[currentIndex].click();
+      }
+      break;
+    case 'Escape':
+      e.preventDefault();
+      if (currentMenu !== 'main') {
+        showMainMenu();
+      } else {
+        // Escape from main menu resumes game
+        togglePause();
+      }
+      break;
+  }
+}
+
+// Add keydown listener for menu navigation
+document.addEventListener('keydown', handleMenuKeydown);
+
 
 function loop(ts) {
   const dt = ts - lastTime;
@@ -260,10 +411,10 @@ function init() {
   board = createBoard();
   score = 0;
   lines = 0;
-  level = 1;
+  level = startLevel;
   paused = false;
   gameOver = false;
-  dropInterval = 1000;
+  dropInterval = Math.max(100, 1000 - (level - 1) * 90);
   dropAccum = 0;
   lastTime = performance.now();
   next = randomPiece();

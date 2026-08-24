@@ -118,13 +118,46 @@ kbd {
   flex-direction: column;
   gap: 12px;
   align-items: center;
+  min-width: 200px;
+}
+
+/* Menu options */
+#menu-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.menu-btn {
+  width: 100%;
+  padding: 12px;
+  background: #4a4a5a;
+  border: none;
+  border-radius: 4px;
+  color: #e0e0e0;
+  font-size: 14px;
+  cursor: pointer;
+  text-align: left;
+  position: relative;
+  transition: background 0.2s;
+}
+
+.menu-btn:hover {
+  background: #5a5a7a;
+}
+
+.menu-btn.selected {
+  background: #7aa2f7;
+  color: #0f0f17;
 }
 
 #overlay-title {
-  font-size: 28px;
+  font-size: 24px;
   font-weight: 800;
-  letter-spacing: 4px;
+  letter-spacing: 2px;
   color: #e57373;
+  margin-bottom: 12px;
 }
 
 #overlay-score {
@@ -133,6 +166,81 @@ kbd {
   color: #7aa2f7;
 }
 
+/* Controls overlay */
+#controls-overlay {
+  text-align: left;
+  width: 80%;
+}
+
+#controls-overlay ul {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0;
+}
+
+#controls-overlay li {
+  font-size: 14px;
+  color: #888;
+  margin: 4px 0;
+}
+
+#controls-overlay kbd {
+  background: #22223a;
+  border: 1px solid #3a3a5a;
+  border-radius: 3px;
+  padding: 2px 6px;
+  font-size: 13px;
+}
+
+/* Level selector */
+#level-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+}
+
+.level-btn {
+  padding: 8px 16px;
+  background: #4a4a5a;
+  border: none;
+  border-radius: 4px;
+  color: #e0e0e0;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.level-btn:hover {
+  background: #5a5a7a;
+}
+
+.level-btn.selected {
+  background: #7aa2f7;
+  color: #0f0f17;
+}
+
+/* Back buttons */
+#back-to-menu-btn,
+#back-to-menu-level-btn {
+  margin-top: 16px;
+  background: #7aa2f7;
+  color: #0f0f17;
+  border: none;
+  border-radius: 6px;
+  padding: 10px 28px;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  letter-spacing: 1px;
+  transition: background 0.15s;
+}
+
+#back-to-menu-btn:hover,
+#back-to-menu-level-btn:hover {
+  background: #9bbdff;
+}
+
+/* Keep the original restart button for game over */
 #restart-btn {
   margin-top: 8px;
   background: #7aa2f7;

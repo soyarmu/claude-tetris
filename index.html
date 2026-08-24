@@ -45,9 +45,43 @@
 
     <div id="overlay" class="overlay hidden">
       <div class="overlay-box">
-        <p id="overlay-title">GAME OVER</p>
-        <p id="overlay-score"></p>
-        <button id="restart-btn">Reiniciar</button>
+        <!-- Main Pause Menu -->
+        <div id="pause-menu">
+          <p id="overlay-title">PAUSA</p>
+          <div id="menu-options">
+            <button class="menu-btn" id="resume-btn">Resumir</button>
+            <button class="menu-btn" id="restart-btn">Reiniciar</button>
+            <button class="menu-btn" id="controls-btn">Ver controles</button>
+            <button class="menu-btn" id="level-btn">Nivel inicial</button>
+            <button class="menu-btn" id="skin-btn">Selector de piel</button>
+          </div>
+        </div>
+
+        <!-- Controls Overlay -->
+        <div id="controls-overlay" class="hidden">
+          <p id="overlay-title">CONTROLES</p>
+          <ul>
+            <li><kbd>←</kbd><kbd>→</kbd> mover</li>
+            <li><kbd>↑</kbd> rotar</li>
+            <li><kbd>↓</kbd> bajar</li>
+            <li><kbd>Space</kbd> caída</li>
+            <li><kbd>P</kbd> pausa</li>
+          </ul>
+          <button id="back-to-menu-btn">Volver</button>
+        </div>
+
+        <!-- Level Selector Overlay -->
+        <div id="level-selector" class="hidden">
+          <p id="overlay-title">NIVEL INICIAL</p>
+          <div id="level-options">
+            <button class="level-btn" data-level="1">1</button>
+            <button class="level-btn" data-level="2">2</button>
+            <button class="level-btn" data-level="3">3</button>
+            <button class="level-btn" data-level="4">4</button>
+            <button class="level-btn" data-level="5">5</button>
+          </div>
+          <button id="back-to-menu-level-btn">Volver</button>
+        </div>
       </div>
     </div>
   </div>
