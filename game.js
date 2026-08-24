@@ -28,6 +28,58 @@ const PIECES = [
 
 const LINE_SCORES = [0, 100, 300, 500, 800];
 
+// Theme definitions
+const THEMES = {
+  retro: {
+    name: 'retro',
+    background: '#000000',
+    boardBackground: '#000000',
+    gridColor: '#22222e',
+    blockColors: [null, '#4dd0e1', '#ffd54f', '#ba68c8', '#81c784', '#e57373', '#7986cb', '#ffb74d'],
+    highlightEffect: { color: 'rgba(255,255,255,0.12)', height: 4 },
+    extraDraw: null
+  },
+  neon: {
+    name: 'neon',
+    background: '#000000',
+    boardBackground: '#000000',
+    gridColor: '#00ffff',
+    blockColors: [null, '#00ffff', '#ffff00', '#ff00ff', '#00ff00', '#ff0000', '#0000ff', '#ff8800'],
+    highlightEffect: { color: 'rgba(255,255,255,0.3)', height: 4 },
+    extraDraw: null
+  },
+  pastel: {
+    name: 'pastel',
+    background: '#ffe4e1',
+    boardBackground: '#ffe4e1',
+    gridColor: '#ffb6c1',
+    blockColors: [null, '#add8e6', '#ffffe0', '#e6e6fa', '#98fb98', '#ffb6c1', '#d8bfd8', '#ffe4b5'],
+    highlightEffect: { color: 'rgba(255,255,255,0.3)', height: 4 },
+    extraDraw: null
+  },
+  pixel: {
+    name: 'pixel',
+    background: '#000000',
+    boardBackground: '#000000',
+    gridColor: '#22222e',
+    blockColors: [null, '#4dd0e1', '#ffd54f', '#ba68c8', '#81c784', '#e57373', '#7986cb', '#ffb74d'],
+    highlightEffect: { color: 'rgba(255,255,255,0.12)', height: 4 },
+    extraDraw: function(context, x, y, size, colorIndex) {
+      const prevFillStyle = context.fillStyle;
+      const noiseColor = Math.random() > 0.5 ? 'rgba(0,0,0,0.5)' : 'rgba(255,255,255,0.5)';
+      context.fillStyle = noiseColor;
+      for (let i = 0; i < 3; i++) {
+        const nx = x * size + 1 + Math.floor(Math.random() * (size - 2));
+        const ny = y * size + 1 + Math.floor(Math.random() * (size - 2));
+        context.fillRect(nx, ny, 1, 1);
+      }
+      context.fillStyle = prevFillStyle;
+    }
+  }
+};
+
+let currentTheme = null;
+
 const canvas = document.getElementById('board');
 const ctx = canvas.getContext('2d');
 const nextCanvas = document.getElementById('next-canvas');
@@ -158,18 +210,36 @@ function updateHUD() {
 
 function drawBlock(context, x, y, colorIndex, size, alpha) {
   if (!colorIndex) return;
-  const color = COLORS[colorIndex];
+  const color = currentTheme ? currentTheme.blockColors[colorIndex] : COLORS[colorIndex];
   context.globalAlpha = alpha ?? 1;
   context.fillStyle = color;
+
+  // Neon glow
+  if (currentTheme && currentTheme.name === 'neon') {
+    context.shadowBlur = 10;
+    context.shadowColor = color;
+  } else {
+    context.shadowBlur = 0;
+  }
+
   context.fillRect(x * size + 1, y * size + 1, size - 2, size - 2);
+  context.globalAlpha = 1; // reset for highlight
+
   // highlight
-  context.fillStyle = 'rgba(255,255,255,0.12)';
-  context.fillRect(x * size + 1, y * size + 1, size - 2, 4);
-  context.globalAlpha = 1;
+  context.fillStyle = currentTheme ? currentTheme.highlightEffect.color : 'rgba(255,255,255,0.12)';
+  context.fillRect(x * size + 1, y * size + 1, size - 2, currentTheme ? currentTheme.highlightEffect.height : 4);
+
+  // Reset shadow
+  context.shadowBlur = 0;
+
+  // Extra theme drawing (e.g., noise for pixel)
+  if (currentTheme && currentTheme.extraDraw) {
+    currentTheme.extraDraw(context, x, y, size, colorIndex);
+  }
 }
 
 function drawGrid() {
-  ctx.strokeStyle = '#22222e';
+  ctx.strokeStyle = currentTheme ? currentTheme.gridColor : '#22222e';
   ctx.lineWidth = 0.5;
   for (let c = 1; c < COLS; c++) {
     ctx.beginPath();
@@ -183,6 +253,20 @@ function drawGrid() {
     ctx.lineTo(COLS * BLOCK, r * BLOCK);
     ctx.stroke();
   }
+}
+
+function setTheme(themeName) {
+  const theme = THEMES[themeName];
+  if (!theme) return;
+  currentTheme = theme;
+  localStorage.setItem('tetrisTheme', themeName);
+  // Update backgrounds
+  document.body.style.backgroundColor = theme.background;
+  canvas.style.backgroundColor = theme.boardBackground;
+  nextCanvas.style.backgroundColor = theme.boardBackground;
+  // Redraw
+  draw();
+  drawNext();
 }
 
 function draw() {
@@ -268,6 +352,9 @@ function init() {
   lastTime = performance.now();
   next = randomPiece();
   spawn();
+  // Load theme from localStorage or default to retro
+  const savedTheme = localStorage.getItem('tetrisTheme') || 'retro';
+  setTheme(savedTheme);
   updateHUD();
   overlay.classList.add('hidden');
   cancelAnimationFrame(animId);
