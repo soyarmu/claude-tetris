@@ -28,6 +28,17 @@ const PIECES = [
 
 const LINE_SCORES = [0, 100, 300, 500, 800];
 
+// Themes: each theme is an array of colors matching the COLORS structure (index 0 null)
+const THEMES = [
+  // Default (classic)
+  [null, '#4dd0e1', '#ffd54f', '#ba68c8', '#81c784', '#e57373', '#7986cb', '#ffb74d'],
+  // Dark
+  [null, '#00bcd4', '#ffeb3b', '#9c27b0', '#4caf50', '#f44336', '#3f51b5', '#ff9800'],
+  // Vibrant
+  [null, '#00e5ff', '#ffee58', '#e040fb', '#76ff03', '#ff1744', '#448aff', '#ff6d00'],
+];
+let currentTheme = 0; // index of the current theme
+
 const canvas = document.getElementById('board');
 const ctx = canvas.getContext('2d');
 const nextCanvas = document.getElementById('next-canvas');
@@ -156,6 +167,18 @@ function updateHUD() {
   levelEl.textContent = level;
 }
 
+function setTheme(themeIndex) {
+  if (themeIndex < 0 || themeIndex >= THEMES.length) return;
+  currentTheme = themeIndex;
+  // Update the global COLORS array
+  for (let i = 0; i < THEMES[themeIndex].length; i++) {
+    COLORS[i] = THEMES[themeIndex][i];
+  }
+  // Redraw the current state to reflect the new theme immediately
+  draw();
+  drawNext();
+}
+
 function drawBlock(context, x, y, colorIndex, size, alpha) {
   if (!colorIndex) return;
   const color = COLORS[colorIndex];
@@ -224,6 +247,7 @@ function endGame() {
   overlayTitle.textContent = 'GAME OVER';
   overlayScore.textContent = `Puntuación: ${score.toLocaleString()}`;
   overlay.classList.remove('hidden');
+  document.getElementById('skin-selector-container').classList.add('hidden');
 }
 
 function togglePause() {
@@ -232,11 +256,15 @@ function togglePause() {
   if (!paused) {
     lastTime = performance.now();
     loop(lastTime);
+    overlay.classList.add('hidden');
+    document.getElementById('skin-selector-container').classList.add('hidden');
   } else {
     cancelAnimationFrame(animId);
     overlayTitle.textContent = 'PAUSA';
     overlayScore.textContent = '';
     overlay.classList.remove('hidden');
+    document.getElementById('skin-selector-container').classList.remove('hidden');
+    document.getElementById('skin-selector').value = currentTheme;
   }
 }
 
@@ -270,6 +298,7 @@ function init() {
   spawn();
   updateHUD();
   overlay.classList.add('hidden');
+  document.getElementById('skin-selector-container').classList.add('hidden');
   cancelAnimationFrame(animId);
   animId = requestAnimationFrame(loop);
 }
@@ -300,5 +329,11 @@ document.addEventListener('keydown', e => {
 });
 
 restartBtn.addEventListener('click', init);
+
+const skinSelector = document.getElementById('skin-selector');
+skinSelector.addEventListener('change', (e) => {
+  const themeIndex = parseInt(e.target.value);
+  setTheme(themeIndex);
+});
 
 init();
