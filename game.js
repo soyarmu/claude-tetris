@@ -29,7 +29,12 @@ const PIECES = [
 const LINE_SCORES = [0, 100, 300, 500, 800];
 
 const MAX_HIGH_SCORES = 5;
-let highScores = [];
+let highScores = []; // Array of { score: number, name: string }
+let bestCombo = 0; // Best combo ever achieved
+let maxLines = 0; // Most lines cleared in a single game
+let combo = 0; // Current combo
+let currentMaxCombo = 0; // Max combo in current game
+let promptedName = ''; // Stores the name entered for highlighting
 
 const canvas = document.getElementById('board');
 const ctx = canvas.getContext('2d');
@@ -112,6 +117,19 @@ function clearLines() {
     level = Math.floor(lines / 10) + 1;
     dropInterval = Math.max(100, 1000 - (level - 1) * 90);
     updateHUD();
+
+    // Combo tracking
+    if (cleared > 0) {
+      combo++;
+      if (combo > currentMaxCombo) {
+        currentMaxCombo = combo;
+      }
+    } else {
+      combo = 0;
+    }
+  } else {
+    // Reset combo when no lines cleared
+    combo = 0;
   }
 }
 
@@ -167,15 +185,30 @@ function loadHighScores() {
   } else {
     highScores = [];
   }
+
+  // Load best combo and max lines
+  const savedBestCombo = localStorage.getItem('tetrisBestCombo');
+  if (savedBestCombo !== null) {
+    bestCombo = parseInt(savedBestCombo);
+  }
+
+  const savedMaxLines = localStorage.getItem('tetrisMaxLines');
+  if (savedMaxLines !== null) {
+    maxLines = parseInt(savedMaxLines);
+  }
 }
 
 function saveHighScores() {
   localStorage.setItem('tetrisHighScores', JSON.stringify(highScores));
+  localStorage.setItem('tetrisBestCombo', bestCombo);
+  localStorage.setItem('tetrisMaxLines', maxLines);
 }
 
 function updateHighScores(score) {
-  highScores.push(score);
-  highScores.sort((a, b) => b - a);
+  // Prompt for player name
+  promptedName = prompt('¡Nuevo récord! Introduce tu nombre:', 'Jugador') || 'Jugador';
+  highScores.push({ score: score, name: promptedName });
+  highScores.sort((a, b) => b.score - a.score);
   if (highScores.length > MAX_HIGH_SCORES) {
     highScores.length = MAX_HIGH_SCORES;
   }
@@ -185,11 +218,17 @@ function updateHighScores(score) {
 function displayHighScores() {
   const listEl = document.getElementById('highscores-list');
   listEl.innerHTML = '';
-  highScores.forEach((score, index) => {
+  highScores.forEach((entry, index) => {
     const el = document.createElement('div');
-    el.textContent = `${index + 1}. ${score.toLocaleString()}`;
+    el.textContent = `${index + 1}. ${entry.name}: ${entry.score.toLocaleString()}`;
     listEl.appendChild(el);
   });
+
+  // Update stats display
+  const bestComboEl = document.getElementById('best-combo-display');
+  const maxLinesEl = document.getElementById('max-lines-display');
+  if (bestComboEl) bestComboEl.textContent = bestCombo;
+  if (maxLinesEl) maxLinesEl.textContent = maxLines;
 }
 
 function clearOverlayHighScores() {
@@ -265,6 +304,15 @@ function drawNext() {
 function endGame() {
   gameOver = true;
   cancelAnimationFrame(animId);
+
+  // Update best combo and max lines
+  if (currentMaxCombo > bestCombo) {
+    bestCombo = currentMaxCombo;
+  }
+  if (lines > maxLines) {
+    maxLines = lines;
+  }
+
   updateHighScores(score);
   overlayTitle.textContent = 'GAME OVER';
   overlayScore.textContent = `Puntuación: ${score.toLocaleString()}`;
@@ -285,12 +333,32 @@ function endGame() {
   overlayBox.appendChild(hsTitle);
   const hsList = document.createElement('div');
   hsList.id = 'hs-list';
-  highScores.forEach((score, index) => {
+  highScores.forEach((entry, index) => {
     const el = document.createElement('div');
-    el.textContent = `${index + 1}. ${score.toLocaleString()}`;
+    el.textContent = `${index + 1}. ${entry.name}: ${entry.score.toLocaleString()}`;
+    // Highlight if this is the current score
+    if (entry.score === score && entry.name === promptedName) {
+      el.style.backgroundColor = 'rgba(255, 255, 0, 0.2)';
+      el.style.fontWeight = 'bold';
+    }
     hsList.appendChild(el);
   });
   overlayBox.appendChild(hsList);
+
+  // Add best combo and max lines to overlay
+  const statsDiv = document.createElement('div');
+  statsDiv.style.marginTop = '10px';
+  statsDiv.style.fontSize = '16px';
+
+  const comboLine = document.createElement('div');
+  comboLine.textContent = `Mejor combo: ${bestCombo}`;
+  statsDiv.appendChild(comboLine);
+
+  const linesLine = document.createElement('div');
+  linesLine.textContent = `Máx. líneas: ${maxLines}`;
+  statsDiv.appendChild(linesLine);
+
+  overlayBox.appendChild(statsDiv);
 
   overlay.classList.remove('hidden');
 }
@@ -385,6 +453,18 @@ recordsBtn.addEventListener('click', () => {
 
 closeRecordsBtn.addEventListener('click', () => {
   highscoresOverlay.classList.add('hidden');
+});
+
+// Reset records button
+const resetRecordsBtn = document.getElementById('reset-records-btn');
+resetRecordsBtn.addEventListener('click', () => {
+  if (confirm('¿Estás seguro de que quieres resetear todos los records?')) {
+    highScores = [];
+    bestCombo = 0;
+    maxLines = 0;
+    saveHighScores();
+    displayHighScores();
+  }
 });
 
 init();
